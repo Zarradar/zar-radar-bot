@@ -1,50 +1,61 @@
 import os
 import json
 import urllib.request
-from datetime import datetime
 
-API_KEY = os.environ["TALASANJ_API_KEY"]
 BOT_TOKEN = os.environ["TELEGRAM_BOT_TOKEN"]
 CHANNEL_ID = os.environ["CHANNEL_ID"]
 
-url = "https://talasanj.info/api/v1/prices"
+PRICE_URL = "https://raw.githubusercontent.com/hidevs/tabloo/main/data/latest-toman.json"
+
+def get_prices():
+    req = urllib.request.Request(
+        PRICE_URL,
+        headers={"User-Agent": "ZarRadarBot"}
+    )
+
+    with urllib.request.urlopen(req, timeout=30) as response:
+        payload = json.loads(response.read().decode("utf-8"))
+
+    items = []
+    for group in payload["data"]["categories"].values():
+        items.extend(group)
+
+    prices = {}
+    for item in items:
+        if item["symbol"] in ("GOLD_18K_IRR", "GOLD_MESGHAL_IRR"):
+            if item.get("stale") or item.get("price") is None:
+                raise ValueError("Price data is stale or unavailable")
+            prices[item["symbol"]] = item["price"]
+
+    return prices, payload["data"]["generated_at_jalali"]
+
+prices, updated = get_prices()
+
+if len(prices) != 2:
+    raise ValueError("Required prices not found")
+
+message = (
+    "📡 زر رادار\n"
+    "━━━━━━━━━━━━━━\n"
+    f"مثقال طلا: {prices['GOLD_MESGHAL_IRR']:,} تومان\n"
+    f"طلای ۱۸ عیار: {prices['GOLD_18K_IRR']:,} تومان\n"
+    "━━━━━━━━━━━━━━\n"
+    f"زمان به‌روزرسانی منبع: {updated}\n"
+    "منبع: Tabloo"
+)
+
+url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
+
+data = json.dumps({
+    "chat_id": CHANNEL_ID,
+    "text": message
+}, ensure_ascii=False).encode("utf-8")
 
 req = urllib.request.Request(
     url,
-    headers={"Authorization": f"Bearer {API_KEY}"}
+    data=data,
+    headers={"Content-Type": "application/json; charset=utf-8"}
 )
 
 with urllib.request.urlopen(req, timeout=30) as response:
-    data = json.loads(response.read().decode("utf-8"))
-
-message = "📡 زر رادار | گزارش قیمت طلا\n\n"
-
-def show_values(obj, prefix=""):
-    global message
-    if isinstance(obj, dict):
-        for key, value in obj.items():
-            show_values(value, f"{prefix}{key} ")
-    elif isinstance(obj, list):
-        for item in obj:
-            show_values(item, prefix)
-    else:
-        message += f"🔹 {prefix}: {obj}\n"
-
-show_values(data)
-
-message += "\n⏰ زمان دریافت: " + datetime.now().strftime("%Y-%m-%d %H:%M")
-
-send_url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
-payload = json.dumps({
-    "chat_id": CHANNEL_ID,
-    "text": message
-}).encode("utf-8")
-
-send_req = urllib.request.Request(
-    send_url,
-    data=payload,
-    headers={"Content-Type": "application/json"}
-)
-
-with urllib.request.urlopen(send_req, timeout=30) as response:
     print(response.read().decode("utf-8"))

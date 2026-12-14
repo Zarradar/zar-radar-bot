@@ -23,6 +23,8 @@ def get_price():
 
     item = payload["item"]
 
+    print("API ITEM:", json.dumps(item, ensure_ascii=False))
+
     if item.get("stale") is True:
         raise ValueError("Gold price is outdated")
 

@@ -1,7 +1,7 @@
 import os
 import json
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 
 BOT_TOKEN = os.environ["TELEGRAM_BOT_TOKEN"]
 CHANNEL_ID = os.environ["CHANNEL_ID"]
@@ -12,6 +12,7 @@ PRICE_URL = (
 
 
 def get_price():
+
     req = urllib.request.Request(
         PRICE_URL,
         headers={"User-Agent": "ZarRadarBot"}
@@ -34,7 +35,7 @@ def get_price():
         raise ValueError("Gold price unavailable")
 
     updated = datetime.fromisoformat(
-        item["updated_utc"].replace("Z", "+00:00")
+        item["updated_at"].replace("Z", "+00:00")
     )
 
     if updated.tzinfo is None:
@@ -42,18 +43,22 @@ def get_price():
 
     age = datetime.now(timezone.utc) - updated
 
-    if age > __import__("datetime").timedelta(minutes=30):
+    if age > timedelta(minutes=30):
         raise ValueError("Price is too old")
 
     return float(price), updated
 
 
 def send_message(message):
-    url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
+
+    url = (
+        f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
+    )
 
     data = json.dumps({
         "chat_id": CHANNEL_ID,
-        "text": message
+        "text": message,
+        "disable_web_page_preview": True
     }, ensure_ascii=False).encode("utf-8")
 
     req = urllib.request.Request(
@@ -72,19 +77,27 @@ def send_message(message):
 
 
 def main():
+
     price, updated = get_price()
 
     formatted_price = f"{price:,.0f}"
 
+    # محاسبه قیمت هر گرم طلای ۱۸ عیار
+    gram_price = price / 4.3318
+
+    formatted_gram = f"{gram_price:,.0f}"
+
+    iran_time = updated.astimezone(
+        timezone(timedelta(hours=3, minutes=30))
+    )
+
     message = (
-        "🟡 زر رادار\n"
-        "━━━━━━━━━━━━━━\n"
-        f"💰آبشدی هر مثقال: {formatted_price} تومان\n"
-        "━━━━━━━━━━━━━━\n"
-        f"🕒 زمان آخرین به‌روزرسانی: "
-        f"{updated.strftime('%Y-%m-%d %H:%M')} UTC\n"
-        "📡 منبع: NerkhAra\n"
-        "https://nerkhara.com/"
+        "🛰 زر رادار\n\n"
+        f"💰 مظنه آبشده: {formatted_price} تومان\n"
+        f"🟡 هر گرم طلای ۱۸ عیار: {formatted_gram} تومان\n\n"
+        f"🕒 آخرین به‌روزرسانی: "
+        f"{iran_time.strftime('%Y/%m/%d - %H:%M:%S')}\n\n"
+        "📡 منبع: نرخ‌آرا"
     )
 
     send_message(message)

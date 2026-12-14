@@ -1,15 +1,17 @@
 import os
 import json
 import urllib.request
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timezone
 
 BOT_TOKEN = os.environ["TELEGRAM_BOT_TOKEN"]
 CHANNEL_ID = os.environ["CHANNEL_ID"]
 
-PRICE_URL = "https://raw.githubusercontent.com/hidevs/tabloo/main/data/latest-toman.json"
+PRICE_URL = (
+    "https://nerkhara.com/api/v1/latest/gold-mesghal.json"
+)
 
 
-def get_prices():
+def get_price():
     req = urllib.request.Request(
         PRICE_URL,
         headers={"User-Agent": "ZarRadarBot"}
@@ -18,71 +20,77 @@ def get_prices():
     with urllib.request.urlopen(req, timeout=30) as response:
         payload = json.loads(response.read().decode("utf-8"))
 
-    # Check update time
-    generated_at = datetime.fromisoformat(
-        payload["data"]["generated_at"].replace("Z", "+00:00")
+    item = payload["item"]
+
+    if item.get("stale") is True:
+        raise ValueError("Gold price is outdated")
+
+    if item.get("unit") != "IRT":
+        raise ValueError("Unexpected price unit")
+
+    price = item.get("price")
+
+    if price is None or float(price) <= 0:
+        raise ValueError("Gold price unavailable")
+
+    updated = datetime.fromisoformat(
+        item["updated_utc"].replace("Z", "+00:00")
     )
 
-    age = datetime.now(timezone.utc) - generated_at
+    if updated.tzinfo is None:
+        updated = updated.replace(tzinfo=timezone.utc)
 
-    if age > timedelta(minutes=30) or age < timedelta(minutes=-5):
-        raise ValueError("Price data is not up to date")
+    age = datetime.now(timezone.utc) - updated
 
-    # Read gold prices
-    items = []
+    if age > __import__("datetime").timedelta(minutes=30):
+        raise ValueError("Price is too old")
 
-    for group in payload["data"]["categories"].values():
-        items.extend(group)
-
-    prices = {}
-
-    for item in items:
-        symbol = item.get("symbol")
-
-        if symbol in ("GOLD_18K_IRR", "GOLD_MESGHAL_IRR"):
-            if item.get("stale") or item.get("price") is None:
-                raise ValueError("Gold price is stale or unavailable")
-
-            prices[symbol] = item["price"]
-
-    if len(prices) != 2:
-        raise ValueError("Required gold prices not found")
-
-    return prices, payload["data"]["generated_at_jalali"]
+    return float(price), updated
 
 
-# Get prices
-prices, updated = get_prices()
+def send_message(message):
+    url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
 
-# Create Telegram message
-message = (
-    "📡 زر رادار\n"
-    "━━━━━━━━━━━━━━\n"
-    f"مظنه طلا (مثقال): {prices['GOLD_MESGHAL_IRR']:,.0f} تومان\n"
-    f"طلای ۱۸ عیار: {prices['GOLD_18K_IRR']:,.0f} تومان\n"
-    "━━━━━━━━━━━━━━\n"
-    f"زمان به‌روزرسانی منبع: {updated}\n"
-    "منبع: Tabloo"
-)
+    data = json.dumps({
+        "chat_id": CHANNEL_ID,
+        "text": message
+    }, ensure_ascii=False).encode("utf-8")
 
-# Send to Telegram
-url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
+    req = urllib.request.Request(
+        url,
+        data=data,
+        headers={
+            "Content-Type": "application/json; charset=utf-8"
+        }
+    )
 
-data = json.dumps({
-    "chat_id": CHANNEL_ID,
-    "text": message
-}, ensure_ascii=False).encode("utf-8")
-
-req = urllib.request.Request(
-    url,
-    data=data,
-    headers={"Content-Type": "application/json; charset=utf-8"}
-)
-
-with urllib.request.urlopen(req, timeout=30) as response:
-    result = json.loads(response.read().decode("utf-8"))
+    with urllib.request.urlopen(req, timeout=30) as response:
+        result = json.loads(response.read().decode("utf-8"))
 
     if not result.get("ok"):
         raise ValueError("Telegram message failed")
 
+
+def main():
+    price, updated = get_price()
+
+    formatted_price = f"{price:,.0f}"
+
+    message = (
+        "🟡 زر رادار\n"
+        "━━━━━━━━━━━━━━\n"
+        f"💰آبشدی هر مثقال: {formatted_price} تومان\n"
+        "━━━━━━━━━━━━━━\n"
+        f"🕒 زمان آخرین به‌روزرسانی: "
+        f"{updated.strftime('%Y-%m-%d %H:%M')} UTC\n"
+        "📡 منبع: NerkhAra\n"
+        "https://nerkhara.com/"
+    )
+
+    send_message(message)
+
     print("Zar Radar message sent successfully")
+
+
+if __name__ == "__main__":
+    main()

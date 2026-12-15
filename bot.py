@@ -1,3 +1,4 @@
+
 import os
 import json
 import urllib.request
@@ -23,8 +24,6 @@ def get_price():
 
     item = payload["item"]
 
-    print("API ITEM:", json.dumps(item, ensure_ascii=False))
-
     if item.get("stale") is True:
         raise ValueError("Gold price is outdated")
 
@@ -36,17 +35,17 @@ def get_price():
     if price is None or float(price) <= 0:
         raise ValueError("Gold price unavailable")
 
+    published_at = item.get("published_at")
+
+    if not published_at:
+        raise ValueError("Publication time unavailable")
+
     updated = datetime.fromisoformat(
-        item["updated_at"].replace("Z", "+00:00")
+        published_at.replace("Z", "+00:00")
     )
 
     if updated.tzinfo is None:
         updated = updated.replace(tzinfo=timezone.utc)
-
-    age = datetime.now(timezone.utc) - updated
-
-    if age > timedelta(minutes=30):
-        raise ValueError("Price is too old")
 
     return float(price), updated
 

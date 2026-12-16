@@ -1,4 +1,3 @@
-
 import os
 import json
 import urllib.request
@@ -20,7 +19,9 @@ def get_price():
     )
 
     with urllib.request.urlopen(req, timeout=30) as response:
-        payload = json.loads(response.read().decode("utf-8"))
+        payload = json.loads(
+            response.read().decode("utf-8")
+        )
 
     item = payload["item"]
 
@@ -35,33 +36,29 @@ def get_price():
     if price is None or float(price) <= 0:
         raise ValueError("Gold price unavailable")
 
-    published_at = item.get("published_at")
-
-    if not published_at:
-        raise ValueError("Publication time unavailable")
-
-    updated = datetime.fromisoformat(
-        published_at.replace("Z", "+00:00")
+    # دریافت زمان از اطلاعات نرخ‌آرا
     time_text = (
-    item.get("published_at")
-    or item.get("updated_at")
-    or item.get("as_of")
-)
+        item.get("published_at")
+        or item.get("updated_at")
+        or item.get("as_of")
+    )
 
-if not time_text:
-    raise ValueError("Publication time unavailable")
+    if time_text:
+        updated = datetime.fromisoformat(
+            time_text.replace("Z", "+00:00")
+        )
 
-updated = datetime.fromisoformat(
-    time_text.replace("Z", "+00:00")
-)
+        if updated.tzinfo is None:
+            updated = updated.replace(
+                tzinfo=timezone.utc
+            )
 
-if updated.tzinfo is None:
-    updated = updated.replace(tzinfo=timezone.utc)
+        time_label = "آخرین به‌روزرسانی"
+    else:
+        updated = datetime.now(timezone.utc)
+        time_label = "زمان دریافت نرخ"
 
-    if updated.tzinfo is None:
-        updated = updated.replace(tzinfo=timezone.utc)
-
-    return float(price), updated
+    return float(price), updated, time_label
 
 
 def send_message(message):
@@ -85,7 +82,9 @@ def send_message(message):
     )
 
     with urllib.request.urlopen(req, timeout=30) as response:
-        result = json.loads(response.read().decode("utf-8"))
+        result = json.loads(
+            response.read().decode("utf-8")
+        )
 
     if not result.get("ok"):
         raise ValueError("Telegram message failed")
@@ -93,8 +92,9 @@ def send_message(message):
 
 def main():
 
-    price, updated = get_price()
+    price, updated, time_label = get_price()
 
+    # قیمت مظنه مثقال
     formatted_price = f"{price:,.0f}"
 
     # محاسبه قیمت هر گرم طلای ۱۸ عیار
@@ -102,15 +102,16 @@ def main():
 
     formatted_gram = f"{gram_price:,.0f}"
 
+    # تبدیل زمان به ساعت ایران
     iran_time = updated.astimezone(
         timezone(timedelta(hours=3, minutes=30))
     )
 
     message = (
-        "🛰 زر رادار\n\n"
-        f"💰 مظنه آبشده: {formatted_price} تومان\n"
+        "🛰 تحلیل طلای آبشده زر رادار\n\n"
+        f"💰 مظنه آبشده (مثقال): {formatted_price} تومان\n"
         f"🟡 هر گرم طلای ۱۸ عیار: {formatted_gram} تومان\n\n"
-        f"🕒 آخرین به‌روزرسانی: "
+        f"🕒 {time_label}:\n"
         f"{iran_time.strftime('%Y/%m/%d - %H:%M:%S')}\n\n"
         "📡 منبع: نرخ‌آرا"
     )

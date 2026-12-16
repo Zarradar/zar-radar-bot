@@ -42,7 +42,21 @@ def get_price():
 
     updated = datetime.fromisoformat(
         published_at.replace("Z", "+00:00")
-    )
+    time_text = (
+    item.get("published_at")
+    or item.get("updated_at")
+    or item.get("as_of")
+)
+
+if not time_text:
+    raise ValueError("Publication time unavailable")
+
+updated = datetime.fromisoformat(
+    time_text.replace("Z", "+00:00")
+)
+
+if updated.tzinfo is None:
+    updated = updated.replace(tzinfo=timezone.utc)
 
     if updated.tzinfo is None:
         updated = updated.replace(tzinfo=timezone.utc)
